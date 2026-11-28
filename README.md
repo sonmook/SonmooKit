@@ -1,3 +1,5 @@
+<img src="docs/imagens/SonmooKit-Logo.svg" width="280" alt="SonmooKit">
+
 # SonmooKit para FL Studio
 
 Coleção de **20 efeitos VST3 de 64 bits para Windows**. Os plugins rodam nos slots do Mixer do FL Studio, aceitam automação e salvam seus ajustes no projeto.
