@@ -17,9 +17,9 @@ Coleção de **20 efeitos VST3 de 64 bits para Windows**. Os plugins rodam nos s
 
 ## PrismEQ
 
-Equalizador de 24 bandas com equalização estática, dinâmica de banda e processamento espectral. A versão do código disponível neste repositório é a **0.14.0**. [Manual dessa versão](docs/manuais/PrismEQ.md) · [Comparação com o Pro-Q 4](docs/prismeq-referencia.md)
+Equalizador de 24 bandas com equalização estática, dinâmica de banda e processamento espectral. **Versão 0.16.6**. [Manual ilustrado](docs/manuais/PrismEQ.md) · [Comparação com o Pro-Q 4](docs/prismeq-referencia.md)
 
-**No pacote 0.16.6 já distribuído**, selecione uma Bell ou Shelf e escolha **Make Dynamic** ou **Make Spectral**. O controle **GAIN** define o ganho fixo. Arraste verticalmente o marcador de duas setas no gráfico para ajustar **RANGE**, a atuação máxima da banda. Com **GAIN** em 0 dB e **RANGE** em −4 dB, o efeito pode atenuar até 4 dB quando o detector atuar.
+Para ajustar a dinâmica, selecione uma Bell ou Shelf e escolha **Make Dynamic** ou **Make Spectral**. O controle **GAIN** define o ganho fixo. Arraste verticalmente o marcador de duas setas no gráfico para ajustar **RANGE**, a atuação máxima da banda. Com **GAIN** em 0 dB e **RANGE** em −4 dB, o efeito pode atenuar até 4 dB quando o detector atuar.
 
 ## Manuais ilustrados
 

@@ -27,7 +27,7 @@ public:
         spectrumButton.onClick = [this] { display.listening.store(spectrumButton.getToggleState()); };
         configureToggle(enabled, "Band active", {38, 478, 112, 25});
         configureToggle(solo, "Listen to key", {751, 478, 136, 25});
-        solo.onClick = [this] { display.listenBand.store(solo.getToggleState() ? selected : -1); };
+        solo.onClick = [this] { if constexpr(prism){audition.setToggleState(false,juce::dontSendNotification);display.auditionBand.store(-1);} display.listenBand.store(solo.getToggleState() ? selected : -1); };
         hpLink = std::make_unique<State::ButtonAttachment>(state, "hp", hp);
         lpLink = std::make_unique<State::ButtonAttachment>(state, "lp", lp);
         autoLink = std::make_unique<State::ButtonAttachment>(state, "autoRelease", autoRelease);
@@ -60,7 +60,7 @@ public:
         for (int i = 0; i < 7; ++i)
             control(knobs[i], labels[i], {37 + i * 123, 540, 112, 88}, true);
         if constexpr (prism) {
-            engine.addItemList({"Spectral ready","Live"},1);
+            engine.addItemList({"Spectral ready","Live","Auto"},1);
             character.addItemList({"Clean","Soft","Dense"},1);
             engine.setBounds(365,23,130,27); character.setBounds(510,23,100,27);
             addAndMakeVisible(engine); addAndMakeVisible(character);
@@ -82,13 +82,16 @@ public:
             };
             matchButtons[2].setEnabled(false); matchButtons[2].onClick=[this]{ applyMatch(); };
         }
-        setSize(936, prism ? 750 : 710);
+        if constexpr (prism) setupPrism(); else setSize(936,710);
         display.listening.store(true);
+        display.editorOpen.store(true);
         startTimerHz(60);
     }
     ~DynamicEditor() override
     {
-        stopTimer();
+        display.editorOpen.store(false);display.auditionBand.store(-1);
+        stopTimer(); if constexpr(prism)releaseInfo();
+        if constexpr(prism){for(auto& knob:knobs)knob.setLookAndFeel(nullptr);slopeControl.setLookAndFeel(nullptr);}
         endDrag();
         display.listening.store(false);
         display.listenBand.store(-1);
@@ -96,6 +99,7 @@ public:
 
     void paint(juce::Graphics& g) override
     {
+        if constexpr (prism) { paintPrism(g); return; }
         g.setGradientFill({juce::Colour(0xff233351), 0, 0, juce::Colour(0xff101727), 0, 710, false});
         g.fillAll();
         SonmooBrand::draw(g, 24, 8, 22);
@@ -131,9 +135,29 @@ public:
 
     void mouseDown(const juce::MouseEvent& e) override
     {
+        if constexpr(prism) if(pressInfo(e))return;
+        if constexpr(prism) if(bandsOpen){bandsOpen=false;layoutPrism();repaint();return;}
         if (!plot.expanded(8).contains(e.position)) return;
+        if constexpr (prism) {
+            if ((showBand && card.contains(e.getPosition())) || toolsOpen) return;
+            if (e.mods.isAltDown() && e.mods.isShiftDown() && !e.mods.isPopupMenu()) {
+                for (int i=0;i<dynamicBands;++i) if(value(i,"enabled")<.5f) {
+                    addAt(e.position); setBandMode(selected,2); break;
+                }
+                return;
+            }
+        }
         if constexpr (prism) if (e.mods.isShiftDown() && !e.mods.isPopupMenu()) {
             sketch.clear(); sketch.push_back(e.position); return;
+        }
+        if constexpr(prism) if(!e.mods.isPopupMenu()){
+            const int hit=rangeHandleAt(e.position);
+            if(hit>=0){
+                select(hit);hoverBand=-1;
+                graphRange=state.getParameter(dynamicId(hit,"range"));
+                rangeDownY=e.position.y;rangeDownValue=value(hit,"range");graphRange->beginChangeGesture();
+                repaint();return;
+            }
         }
         int target = -1;
         float dist = 20;
@@ -143,17 +167,18 @@ public:
             const auto d = node(i).getDistanceFrom(e.position);
             if (d < dist) { dist = d; target = i; }
         }
-        if (target < 0) return;
-        if constexpr (prism) if (e.mods.isPopupMenu()) { write(target, "enabled", 0); return; }
+        if (target < 0) { if constexpr(prism) { showBand=false; layoutPrism(); repaint(); } return; }
+        if constexpr (prism) if (e.mods.isPopupMenu()) { select(target); bandMenu(target); return; }
         select(target);
         dragHz = state.getParameter(dynamicId(target, "freq"));
-        dragGain = state.getParameter(dynamicId(target, "gain"));
+        dragGain = state.getParameter(dynamicId(target, cutBand(target)?"q":"gain"));
         dragHz->beginChangeGesture();
         dragGain->beginChangeGesture();
     }
     void mouseDoubleClick(const juce::MouseEvent& e) override
     {
-        if (!prism || !plot.contains(e.position) || e.mods.isPopupMenu()) return;
+        if constexpr(prism) if(graphRange || rangeHandleAt(e.position)>=0 || cardGesture || (hasInfo() && infoBox(hoverBand).contains(e.getPosition())))return;
+        if (!prism || !plot.contains(e.position) || e.mods.isPopupMenu() || toolsOpen || (showBand && card.contains(e.getPosition()))) return;
         for (int i = 0; i < dynamicBands; ++i)
             if (value(i,"enabled") > .5f && node(i).getDistanceFrom(e.position) < 16) return;
         auto point=e.position;
@@ -164,17 +189,21 @@ public:
             const auto peak=std::max_element(spectrum.begin()+lo,spectrum.begin()+hi+1);
             if (*peak>-90) point.x=px(float((peak-spectrum.begin())*rate/fftSize));
         }
-        addAt(point);
+        addAt(point,true);
     }
-    void addAt(juce::Point<float> point)
+    void addAt(juce::Point<float> point,bool edgeCuts=false)
     {
         for (int i = 0; i < dynamicBands; ++i)
         {
             if (value(i,"enabled") > .5f) continue;
             for (auto key : {"shape","channel","source","detect","range","threshold"}) write(i,key,0);
+            if constexpr(prism){ write(i,"slope",12); write(i,"threshold",-20);write(i,"dynOn",1);write(i,"dynAuto",1);write(i,"density",50);write(i,"tilt",1); }
             write(i,"q",1); write(i,"attack",16); write(i,"release",160);
             write(i,"freq",frequency(unit((point.x-plot.getX())/plot.getWidth())));
             write(i,"gain",18-36*unit((point.y-plot.getY())/plot.getHeight()));
+            if(edgeCuts && (point.x<plot.getX()+50 || point.x>plot.getRight()-50)) {
+                write(i,"shape",point.x<plot.getCentreX()?4:3);write(i,"gain",0);
+            }
             write(i,"enabled",1); select(i); break;
         }
     }
@@ -218,10 +247,23 @@ public:
     }
     void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override
     {
+        if constexpr(prism) if(graphRange || rangeHandleAt(e.position)>=0 || cardGesture || (hasInfo() && infoBox(hoverBand).contains(e.getPosition())))return;
         if (!prism || !plot.contains(e.position)) return;
         for (int i=0; i<dynamicBands; ++i)
             if (value(i,"enabled")>.5f && node(i).getDistanceFrom(e.position)<18) {
-                select(i); write(i,"q",val("q")*std::exp(wheel.deltaY*2)); break;
+                select(i);
+                if(e.mods.isAltDown() && val("shape")<3){
+                    write(i,"range",juce::jlimit(-18.f,18.f,val("range")+wheel.deltaY*6.f));
+                } else if(cutBand(i)){
+                    const float old=val("slope"), dir=wheel.deltaY;
+                    constexpr float stops[]{0,6,12,18,24,36,48,72,96,97};
+                    float next=old;
+                    if(e.mods.isShiftDown()) next=juce::jlimit(0.f,96.f,old+dir*3.f);
+                    else if(dir>0){for(float v:stops) if(v>old+.01f){next=v;break;}}
+                    else if(dir<0){for(float v:stops) if(v<old-.01f)next=v;}
+                    write(i,"slope",next);
+                } else write(i,"q",val("q")*std::exp(wheel.deltaY*2));
+                break;
             }
     }
     void write(int i, const char* key, float v)
@@ -233,6 +275,25 @@ public:
     }
     void mouseDrag(const juce::MouseEvent& e) override
     {
+        if constexpr(prism) if(graphRange){
+            float db=rangeDownValue+(rangeDownY-e.position.y)*36.f/plot.getHeight();
+            graphRange->setValueNotifyingHost(graphRange->convertTo0to1(juce::jlimit(-18.f,18.f,db)));
+            repaint();return;
+        }
+        if constexpr(prism) if(cardGesture){
+            if(heldBand>=0){
+                auto delta=e.position-pressPoint;
+                auto setHeld=[&](const char* id,float v){
+                    auto* param=state.getParameter(dynamicId(heldBand,id));
+                    param->setValueNotifyingHost(param->convertTo0to1(v));
+                };
+                setHeld("freq",juce::jlimit(16.f,21000.f,startHz*std::pow(21000.f/16,delta.x/plot.getWidth())));
+                if(int(value(heldBand,"shape"))>=3 || e.mods.isCtrlDown())
+                    setHeld("q",juce::jlimit(.025f,60.f,startQ*std::exp(-delta.y*.015f)));
+                else display.cardGain.store(juce::Decibels::decibelsToGain(juce::jlimit(-24.f,12.f,-delta.y*.1f)));
+            }
+            return;
+        }
         if (!sketch.empty()) {
             auto point = plot.getConstrainedPoint(e.position);
             if (point.x >= sketch.back().x + 8) sketch.push_back(point);
@@ -242,11 +303,16 @@ public:
         const float hz = frequency(unit((e.position.x - plot.getX()) / plot.getWidth()));
         const float db = 18 - 36 * unit((e.position.y - plot.getY()) / plot.getHeight());
         dragHz->setValueNotifyingHost(dragHz->convertTo0to1(hz));
-        dragGain->setValueNotifyingHost(dragGain->convertTo0to1(db));
+        dragGain->setValueNotifyingHost(dragGain->convertTo0to1(cutBand(selected)?std::pow(10.f,db/20):db));
         repaint();
     }
-    void mouseUp(const juce::MouseEvent&) override
+    void mouseUp(const juce::MouseEvent& e) override
     {
+        if constexpr(prism) if(cardGesture){
+            releaseInfo();
+            if(deleteCandidate>=0 && value(deleteCandidate,"enabled")>.5f && infoButton(deleteCandidate,true).contains(e.getPosition()))removeBand(deleteCandidate);
+            deleteCandidate=-1;cardGesture=false;mouseMove(e);repaint();return;
+        }
         if (sketch.size() >= 2) {
             auto peak = sketch.front();
             int sign = 0;
@@ -292,7 +358,11 @@ private:
 
     void select(int i)
     {
+        if(i<0 || i>=dynamicBands) return;
+        if constexpr(prism) if(i!=selected){audition.setToggleState(false,juce::dontSendNotification);display.auditionBand.store(-1);}
         selected = i;
+        if constexpr(prism) if(prismReady) attachCutSlope(i);
+        if constexpr (prism) { showBand=true; if (prismReady) layoutPrism(); }
         for (int j = 0; j < dynamicBands; ++j) tabs[j].setToggleState(i == j, juce::dontSendNotification);
         solo.setToggleState(false, juce::dontSendNotification);
         display.listenBand.store(-1);
@@ -305,6 +375,21 @@ private:
             knobs[j].setColour(juce::Slider::thumbColourId, colours[i % colours.size()]);
             knobLinks[j] = std::make_unique<State::SliderAttachment>(state, dynamicId(i, dynamicKeys[j]), knobs[j]);
         }
+        if constexpr (prism) {
+            auto& frequencyKnob=knobs[0];
+            frequencyKnob.setTextBoxStyle(juce::Slider::TextBoxBelow,false,80,21);
+            frequencyKnob.textFromValueFunction=[](double hz){return juce::String(hz,1);};
+            frequencyKnob.valueFromTextFunction=[this](const juce::String& input){
+                auto s=input.trim().toLowerCase().replaceCharacter(',','.');
+                if(s.endsWith("hz")) s=s.dropLastCharacters(2).trimEnd();
+                const bool kilo=s.endsWith("k");
+                if(kilo) s=s.dropLastCharacters(1).trimEnd();
+                if(s.isEmpty() || !s.containsAnyOf("0123456789") || !s.containsOnly("0123456789.") ||
+                   s.indexOfChar('.')!=s.lastIndexOfChar('.')) return knobs[0].getValue();
+                return juce::jlimit(16.,21000.,s.getDoubleValue()*(kilo?1000.:1.));
+            };
+            frequencyKnob.updateText();
+        }
         for (int j = 0; j < 4; ++j)
         {
             menuLinks[j].reset();
@@ -314,6 +399,7 @@ private:
     }
     void endDrag()
     {
+        if constexpr(prism) if(graphRange){graphRange->endChangeGesture();graphRange=nullptr;}
         if (dragHz)
         {
             dragHz->endChangeGesture();
@@ -326,7 +412,7 @@ private:
     static float frequency(float t) { return 16 * std::pow(21000.f / 16, t); }
     float px(float hz) const { return plot.getX() + plot.getWidth() * std::log(hz / 16) / std::log(21000.f / 16); }
     float py(float db) const { return plot.getY() + plot.getHeight() * unit(.5f - db / 36); }
-    juce::Point<float> node(int i) const { return {px(value(i, "freq")), py(value(i, "gain"))}; }
+    juce::Point<float> node(int i) const { return {px(value(i, "freq")), py(cutBand(i)?20.f*std::log10(value(i,"q")):value(i,"gain"))}; }
 
     static void text(juce::Graphics& g, const juce::String& label, int x, int y, int w, int h,
                      float size = 11, juce::Colour tint = dim)
@@ -336,21 +422,25 @@ private:
         g.drawText(label, x, y, w, h, juce::Justification::centredLeft);
     }
 
+    bool hasLiveTrace() const {
+        for(int i=0;i<dynamicBands;++i) if(value(i,"enabled")>.5f && value(i,"dynOn")>.5f && std::abs(value(i,"range"))>.01f) return true;
+        return false;
+    }
     void graphContent(juce::Graphics& g)
     {
         for (const float hz : {32.f, 63.f, 125.f, 250.f, 500.f, 1000.f, 2000.f, 4000.f, 8000.f, 16000.f})
         {
             const int x = int(px(hz));
-            g.setColour(line);
+            g.setColour(prism ? line.withAlpha(.43f) : line);
             g.drawVerticalLine(x, plot.getY(), plot.getBottom());
-            text(g, hz < 1000 ? juce::String(int(hz)) : juce::String(int(hz / 1000)) + "k", x - 8, 329, 35, 16);
+            text(g, hz < 1000 ? juce::String(int(hz)) : juce::String(int(hz / 1000)) + "k", x - 8, prism ? int(plot.getBottom()+4) : 329, 35, 16);
         }
         for (int db = -18; db <= 18; db += 6)
         {
             const int y = int(py(float(db)));
-            g.setColour(db == 0 ? line.brighter(.5f) : line);
+            g.setColour(db == 0 ? line.brighter(.5f) : (prism ? line.withAlpha(.43f) : line));
             g.drawHorizontalLine(y, plot.getX(), plot.getRight());
-            text(g, juce::String(db), 29, y - 8, 24, 15);
+            text(g, juce::String(db), prism ? int(plot.getRight()+3) : 29, y - 8, 24, 15);
         }
         const double sr = display.sampleRate.load(std::memory_order_relaxed);
         if (sr != graphRate)
@@ -365,6 +455,7 @@ private:
             }
         }
         std::array<Biquad, dynamicBands + 4> baseline{}, live{};
+        if constexpr(prism) isCutPlot.fill(false);
         bool hasSide = false;
         for (int i = 0; i < dynamicBands; ++i)
         {
@@ -375,9 +466,13 @@ private:
             if (mode != 0 && mode != view) continue;
             const float hz = value(i, "freq"), q = value(i, "q"), db = value(i, "gain");
             const int shape = int(value(i, "shape"));
+            if constexpr(prism) if(shape==3 || shape==4){
+                cutPlots[i]=PrismCut(sr,hz,q,value(i,"slope"),shape==4); isCutPlot[i]=true;continue;
+            }
             baseline[i] = filter(sr, hz, db, q, shape);
             live[i] = filter(sr, hz, std::clamp(db + (prism && int(value(i,"detect"))==2 ? 0.f : display.activity[i].load(std::memory_order_relaxed)), -36.f, 36.f), q, shape);
         }
+        if constexpr(prism) drawBandCurves(g,baseline);
         for (int i = 0; i < 2; ++i)
         {
             if (dynamicValue(state, i == 0 ? "hp" : "lp") > .5f)
@@ -413,25 +508,45 @@ private:
             {
                 if (i == 0) path.startNewSubPath(x, y); else path.lineTo(x, y);
             };
-            add(staticCurve, py(magnitude(baseline)));
-            add(dynamicCurve, py(magnitude(live)));
+            float cutsDb=0;
+            if constexpr(prism) for(int b=0;b<dynamicBands;++b) if(isCutPlot[b]) cutsDb+=float(20*std::log10(std::max(1.e-12,cutPlots[b].magnitude(point.z))));
+            add(staticCurve, py(magnitude(baseline)+cutsDb));
+            float spectralDb=0;
+            if constexpr(prism) {
+                const float bin=std::clamp(frequency(t)*1024.f/float(sr),0.f,512.f);
+                int k=int(bin);const float low=display.trace[k].load(std::memory_order_relaxed);
+                spectralDb=low+(bin-k)*(display.trace[std::min(512,k+1)].load(std::memory_order_relaxed)-low);
+            }
+            add(dynamicCurve, py(magnitude(live)+spectralDb+cutsDb));
             add(spectrumCurve, sy);
         }
         if (spectrumButton.getToggleState())
         {
+            if constexpr(prism) {
+                auto fill=spectrumCurve; fill.lineTo(plot.getRight(),plot.getBottom());fill.lineTo(plot.getX(),plot.getBottom());fill.closeSubPath();
+                g.setColour(juce::Colour(0xffa999b8).withAlpha(.17f));g.fillPath(fill);
+            }
             g.setColour(dim.withAlpha(.4f));
             g.strokePath(spectrumCurve, juce::PathStrokeType(1));
         }
         g.setColour(dim.withAlpha(.72f));
         g.strokePath(staticCurve, juce::PathStrokeType(1));
-        g.setColour(colours[selected % colours.size()]);
-        g.strokePath(dynamicCurve, juce::PathStrokeType(2.3f));
+        g.setColour(prism ? juce::Colour(0xffffc85c) : colours[selected % colours.size()]);
+        if constexpr(prism) {
+            g.strokePath(staticCurve,juce::PathStrokeType(2.3f));
+            if(hasLiveTrace()){g.setColour(juce::Colour(0xff68eadc));g.strokePath(dynamicCurve,juce::PathStrokeType(2));}
+        } else g.strokePath(dynamicCurve, juce::PathStrokeType(2.3f));
         for (int i = 0; i < dynamicBands; ++i)
         {
             if constexpr (prism) if (value(i,"enabled") < .5f) continue;
             const auto p = node(i);
-            const float radius = i == selected ? 13.f : 10.f;
+            const float radius = prism ? (i == selected ? 8.f : 6.f) : (i == selected ? 13.f : 10.f);
             const auto tint = colours[i % colours.size()].withAlpha(value(i, "enabled") > .5f ? 1.f : .4f);
+            if constexpr(prism) {
+                g.setColour(tint); g.fillEllipse(p.x-radius,p.y-radius,2*radius,2*radius);
+                if (showBand && selected==i) { g.setColour(ink);g.drawEllipse(p.x-radius-3,p.y-radius-3,2*radius+6,2*radius+6,1); }
+                continue;
+            }
             g.setColour(background);
             g.fillEllipse(p.x - radius, p.y - radius, 2 * radius, 2 * radius);
             g.setColour(tint);
@@ -440,7 +555,7 @@ private:
         }
         for (int ch = 0; ch < 2; ++ch)
         {
-            const juce::Rectangle<float> rail{float(873 + 18 * ch), 105, 11, 219};
+            const juce::Rectangle<float> rail{prism ? float(1005+12*ch) : float(873+18*ch), plot.getY(), prism ? 5.f : 11.f, plot.getHeight()};
             g.setColour(line);
             g.fillRoundedRectangle(rail, 4);
             const float db = juce::Decibels::gainToDecibels(peaks[ch], -60.f);
@@ -474,13 +589,15 @@ private:
             for (size_t i = 0; i < spectrum.size(); ++i)
                 spectrum[i] = std::max(spectrum[i], juce::Decibels::gainToDecibels(fftData[i] * 4 / fftSize, -100.f));
         }
+        if constexpr(prism) { layoutPrism(); repaint(); return; }
         repaint(20, 75, 896, 286);
         repaint(300, 478, 316, 25);
     }
 
+#include "PrismWorkflow.h"
     State& state;
     DynamicDisplay& display;
-    const juce::Rectangle<float> plot{58, 105, 783, 219};
+    juce::Rectangle<float> plot{58, 105, 783, 219};
     std::array<juce::TextButton, dynamicBands> tabs;
     std::array<juce::Slider, 7> knobs;
     std::array<juce::ComboBox, 4> menus;

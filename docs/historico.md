@@ -2,6 +2,18 @@
 
 [← Voltar ao README](../README.md)
 
+## PrismEQ 0.16.6
+
+Arraste o marcador de duas setas no gráfico para ajustar o **Range** das bandas dinâmicas e espectrais. O ganho fixo continua disponível em **Gain**. O cartão da banda permite ouvir a região pelo botão de fone e excluir a banda pelo **×**. [Manual ilustrado](manuais/PrismEQ.md)
+
+## PrismEQ 0.15.1
+
+Seletor de bandas integrado, escuta isolada na barra superior e curva Live EQ com atuação espectral por frequência. [Manual](manuais/PrismEQ.md)
+
+## PrismEQ 0.15.0
+
+Gráfico ampliado, curvas individuais e painel flutuante. O menu da banda oferece Make Dynamic, Make Spectral e Make Static. [Manual ilustrado](manuais/PrismEQ.md)
+
 ## PrismEQ 0.14.0
 
 Novo VST3 independente com 24 bandas, edição no gráfico, modos Live e Spectral ready e comparação de perfis. [Manual e medições](manuais/PrismEQ.md)

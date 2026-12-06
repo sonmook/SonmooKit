@@ -10,9 +10,12 @@ public:
             window[i] = float(std::sin(pi * (i + .5) / size));
     }
     std::array<float,24> activity{};
+    std::array<float,bins> trace{};
+    int placement=1;
+    bool traceDirty=false;
     void reset()
     {
-        history = {}; sum = {}; dryDelay = {}; envelopes = {}; position = 0;
+        trace.fill(0);traceDirty=true;history = {}; sum = {}; dryDelay = {}; envelopes = {}; position = 0;
     }
     template <class Bands>
     Pair process(Pair wet, Pair dry, Pair key, Pair dryOrSolo, double sr, const Bands& bands, Pair& alignedDry)
@@ -37,6 +40,7 @@ private:
     template <class Bands>
     void frame(double sr, const Bands& bands)
     {
+        trace.fill(0);traceDirty=true;
         bool internal = false, external = false;
         for (const auto& b : bands)
             if (b.enabled && b.spectral && b.range != 0)
@@ -57,6 +61,7 @@ private:
             const int source = b.external ? 4 : 2;
             const float attack = std::pow(b.attack, float(hop)/16);
             const float release = std::pow(b.release, float(hop)/16);
+            float reference=0;
             for (int k = 0; k < bins; ++k)
             {
                 const auto l = spectra[source][k], r = spectra[source+1][k];
@@ -65,14 +70,27 @@ private:
                 if (b.channel == 2) magnitude = std::abs((l-r)*.5f);
                 if (b.channel == 3) magnitude = std::abs(l);
                 if (b.channel == 4) magnitude = std::abs(r);
+                const float hz=float(k*sr/size);
+                detector[k]=magnitude*(b.tilt?std::sqrt(std::max(20.f,hz)/1000.f):1.f);
+                reference=std::max(reference,detector[k]);
+            }
+            const float threshold=b.autoThreshold?std::max(-30.f,juce::Decibels::gainToDecibels(reference*float(pi/size),-120.f)-12.f):b.threshold;
+            for(int k=0;k<bins;++k){
+                float magnitude=detector[k];
+                const int radius=std::min(16,int(k*(100.f-b.density)*.0012f+.5f));
+                for(int j=1;j<=radius;++j){
+                    const float neighbour=std::max(detector[std::max(0,k-j)],detector[std::min(bins-1,k+j)]);
+                    magnitude=std::max(magnitude,neighbour*(1.f-float(j)/(radius+1)));
+                }
                 const float hz = float(k * sr / size);
                 const float distance = float(std::log2(std::max(1.f,hz)/b.hz)) * b.q;
-                const float weight = std::exp(-distance*distance);
+                const float weight = ((b.shape==1 && distance<0) || (b.shape==2 && distance>0)) ? 1.f : std::exp(-distance*distance);
                 const float db = juce::Decibels::gainToDecibels(magnitude * float(pi/size), -120.f);
-                const float target = std::copysign(std::min(std::abs(b.range), std::max(0.f, db-b.threshold)), b.range)*weight;
+                const float target = std::copysign(std::min(std::abs(b.range), std::max(0.f, db-threshold)), b.range)*weight;
                 const float smoothing = std::abs(target)>std::abs(env[k]) ? attack : release;
                 env[k] = target + smoothing*(env[k]-target);
                 if (std::abs(env[k])>std::abs(activity[i])) activity[i]=env[k];
+                if (b.channel==0 || b.channel==placement) trace[k]+=env[k];
                 const float gain = juce::Decibels::decibelsToGain(env[k]);
                 auto& a = spectra[0][k]; auto& d = spectra[1][k];
                 if (b.channel == 1 || b.channel == 2)
@@ -95,6 +113,7 @@ private:
     juce::dsp::FFT fft{10};
     int position = 0;
     std::array<float,size> window{};
+    std::array<float,bins> detector{};
     std::array<std::array<float,size>,6> history{};
     std::array<std::array<float,size>,2> sum{}, dryDelay{};
     std::array<std::array<float,bins>,24> envelopes{};

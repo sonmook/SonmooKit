@@ -59,7 +59,7 @@ int main(int argc, char** argv)
             return result;
         };
         const auto flat=run();
-        if (plugin->getLatencySamples()!=1024) return 6;
+        if (plugin->getLatencySamples()!=0) return 6;
         set("Band 24 Enabled","On"); set("Band 24 Frequency",String(rate*20/1024));
         set("Band 24 Q","1"); set("Band 24 Gain","6"); set("Band 24 Channel","Left");
         const auto boost=run();
@@ -68,6 +68,7 @@ int main(int argc, char** argv)
         set("Band 24 Threshold","-25"); set("Band 24 Dynamic Range","-12");
         set("Band 24 Detection","Spectral");
         const auto spectral=run();
+        if(plugin->getLatencySamples()!=1024) return 8;
         plugin->setStateInformation(state.getData(),int(state.getSize()));
         const auto restored=run();
         set("Engine","Live");
@@ -86,6 +87,15 @@ int main(int argc, char** argv)
                  <<"  spectral strong/weak "<<std::abs(spectral[0])<<"/"<<std::abs(spectral[1])
                  <<"  restored "<<std::abs(restored[0])<<(pass?" PASS":" FAIL")<<std::endl;
         if (!pass) return 5;
+        set("Band 24 Dynamic Range","0");
+        set("Band 24 Shape","High Cut"); set("Band 24 Frequency",String(rate*10/1024));
+        set("Band 24 Slope","24");
+        const double highCut = std::abs(run()[0]);
+        set("Band 24 Shape","Low Cut"); set("Band 24 Frequency",String(rate*40/1024));
+        const double lowCut = std::abs(run()[0]);
+        set("Band 24 Slope","0");
+        if (std::abs(highCut-.0624)>.003 || std::abs(lowCut-.0624)>.003 || std::abs(std::abs(run()[0])-1.)>.001)
+            return 7;
         plugin->releaseResources();
     }
     return 0;

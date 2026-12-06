@@ -33,3 +33,20 @@ Abrimos o Pro-Q 4 instalado e o PrismEQ em um host VST3. Usamos 48 kHz, blocos d
 O verificador carregou o VST3 a 44,1, 48 e 96 kHz com blocos de 63, 128 e 513 amostras, respectivamente. Conferiu a curva plana, ganho de +6 dB apenas à esquerda na banda 24, restauração dos ajustes, dinâmica convencional e latência dos motores.
 
 No ensaio espectral, dois tons simultâneos ficaram dentro da região de análise. A 48 kHz, eles ficaram em 937,5 Hz e 1.406,25 Hz, com amplitudes de 0,4 e 0,008. Com Range em −12 dB e Threshold em −25 dB, o tom forte saiu com 28,93% da amplitude original (cerca de −10,8 dB) e o fraco com 100,00% após arredondamento. Esse ensaio mede a seletividade do PrismEQ. A dinâmica espectral e a saturação ainda não têm uma comparação A/B com os algoritmos da FabFilter. [Código do teste](../tests/PrismCheck.cpp)
+
+## Cortes por banda na versão 0.16.0
+
+A 48 kHz, com corte em 1 kHz, inclinação de 12 dB/oitava e Q 1, os dois VST3 mediram −3,01 dB no corte. Ambos mediram −12,30 dB em 500 Hz no Low Cut e em 2 kHz no High Cut. Com Q 2, o ganho no corte chegou a +3,01 dB. No High Cut Brickwall a 2 kHz, o PrismEQ mediu cerca de −99 dB e o Pro-Q 4, −94 dB. Também observamos diferenças com inclinações intermediárias e cortes íngremes nas altas frequências.
+
+## Cartão e comparação repetível na versão 0.16.3
+
+O cartão usa escuta momentânea e retorna à escuta anterior ao soltar. A exclusão libera a posição sem renumerar as bandas. Referências de operação: [Solo](https://www.fabfilter.com/help/pro-q/using/solo) e [Display and workflow](https://www.fabfilter.com/help/pro-q/using/eqdisplay).
+
+Com SONMOOKIT_BUILD_PRISM_CHECK=ON, compile os alvos PrismInteractionCheck e PrismReferenceProbe. No Windows, execute PrismInteractionCheck para testar o cartão do PrismEQ, a saída de áudio durante a escuta, a exclusão e os controles do editor. Para comparar a resposta dos cortes com o Pro-Q 4 instalado, execute tests/Compare-PrismCuts.ps1 com os caminhos do executável de medição (-Probe), dos dois VST3 (-Reference e -Prism) e do CSV desejado (-Report). A comparação coleta 480 pares de medidas, com diferenças em dB. Os gestos da interface do Pro-Q 4 foram consultados na documentação. O teste dos gestos roda no editor do PrismEQ.
+## Make Dynamic e Make Spectral na versão 0.16.4
+
+Abrimos o editor do Pro-Q 4 instalado em um host VST3 de teste, enviamos áudio e acionamos os comandos pelo menu do ponto. Na Bell de 1 kHz com +6 dB, Make Dynamic manteve o ganho e criou Range +2 dB. Make Spectral preservou o Range. Em outra passagem, com −6 dB, Make Spectral criou Range −2 dB. Clear Spectral manteve esse valor e voltou à dinâmica convencional. O menu também ofereceu Disable Dynamics e Clear Dynamics.
+
+No ensaio de áudio a 48 kHz, usamos dois tons coerentes com a janela de medição, em 937,5 e 1.406,25 Hz. Configuramos Bell de −6 dB na frequência do primeiro tom, Q 1 e Range −2 dB nos modos dinâmicos. O segundo tom permaneceu em aproximadamente −42 dBFS. Medimos cada componente após estabilização, em três níveis do primeiro tom. Os pontos serviram para calibrar e verificar a resposta estacionária. A seletividade com música, os transientes e as demais resoluções do original exigem outras medições.
+
+A diferença máxima foi inferior a 0,03 dB nas dezoito leituras de ganho do quadro. Em modo espectral, os motores reportaram 1.024 amostras (PrismEQ em Auto) e 5.120 (Pro-Q 4 na resolução Medium). O teste PrismDynamicsComparison aceita o caminho de um dos VST3 e imprime os resultados. [Medições dos dois VST3](prismeq-dinamica-0.16.4.csv) · [Dinâmica espectral na documentação FabFilter](https://www.fabfilter.com/help/pro-q/using/spectral-dynamics)

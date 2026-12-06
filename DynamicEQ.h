@@ -57,12 +57,19 @@ State::ParameterLayout dynamicLayout()
         {
             number(dynamicId(i, key), prefix + label, lo, hi, step, value, centre);
         };
+        if constexpr(prism) n("slope","Slope",0,97,.1f,12);
         check(dynamicId(i, "enabled"), prefix + "Enabled", !prism);
         n("freq", "Frequency", 16, 21000, .1f, prism ? float(30 * std::pow(600., i/23.)) : centreFrequencies[i], 1000);
         n("q", "Q", .4f, 60, .01f, 1, 3);
         n("gain", "Gain", -18, 18, .1f, 0);
         n("range", "Dynamic Range", -18, 18, .1f, 0);
-        n("threshold", "Threshold", -60, 0, .1f, 0);
+        n("threshold", "Threshold", -60, 0, .1f, prism?-20.f:0.f);
+        if constexpr(prism){
+            check(dynamicId(i,"dynOn"),prefix+"Dynamics Enabled",true);
+            check(dynamicId(i,"dynAuto"),prefix+"Auto Threshold",false);
+            check(dynamicId(i,"tilt"),prefix+"Spectral Tilt",false);
+            n("density","Spectral Density",0,100,1,100);
+        }
         n("attack", "Attack", .5f, 500, .1f, 16, 20);
         n("release", "Release", 5, 5000, 1, 160, 180);
         choice(dynamicId(i, "shape"), prefix + "Shape", shapes());
@@ -83,7 +90,7 @@ State::ParameterLayout dynamicLayout()
             juce::StringArray{"6 dB/oct", "12 dB/oct", "18 dB/oct", "24 dB/oct"}, 1));
     choice("spectrumSource", "Spectrum Source", spectrumChoices());
     if constexpr (prism) {
-        choice("engine","Engine",{"Spectral ready","Live"});
+        result.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"engine",1},"Engine",juce::StringArray{"Spectral ready","Live","Auto"},2));
         choice("character","Character",{"Clean","Soft","Dense"});
     }
     return result;
@@ -92,7 +99,12 @@ State::ParameterLayout dynamicLayout()
 struct DynamicDisplay : DisplayData
 {
     std::array<std::atomic<float>, dynamicBands> activity{}, detector{};
-    std::atomic<int> listenBand{-1};
+    std::atomic<bool> editorOpen{false};
+    std::atomic<int> cardListen{-1};
+    std::atomic<float> cardGain{1};
+    std::atomic<int> listenBand{-1}, auditionBand{-1}, tracePlacement{1};
+    std::array<std::atomic<float>,513> trace{};
+    DynamicDisplay() { for(auto& bin:trace) bin.store(0); }
     std::atomic<bool> stereo{true}, externalAvailable{false};
 
     void push(float sample)
@@ -132,6 +144,8 @@ struct BiquadMemory
         return float(y);
     }
 };
+
+#include "PrismCut.h"
 
 float dynamicValue(State& state, const juce::String& key)
 {
@@ -181,9 +195,11 @@ public:
             const auto get = [&] (const char* key) { return state.getRawParameterValue(dynamicId(i, key)); };
             for (size_t j = 0; j < dynamicKeys.size(); ++j) p.knobs[j] = get(dynamicKeys[j]);
             p.enabled = get("enabled"); p.shape = get("shape"); p.channel = get("channel");
+            if constexpr(prism){p.slope=get("slope");p.dynOn=get("dynOn");p.autoThreshold=get("dynAuto");p.density=get("density");p.tilt=get("tilt");}
             p.source = get("source"); p.detect = get("detect");
         }
         if constexpr (prism) {
+            (void)cutPrototype();
             engine = state.getRawParameterValue("engine");
             character = state.getRawParameterValue("character");
         }
@@ -216,7 +232,7 @@ public:
     {
         rate = std::max(1., sr);
 #if EFFECT_KIND == 19
-        setLatencySamples(engine->load() < .5f ? PrismSpectral::size : 0);
+        setLatencySamples(spectralRequired() ? PrismSpectral::size : 0);
 #endif
         display.sampleRate.store(rate, std::memory_order_relaxed);
         reset();
@@ -225,6 +241,7 @@ public:
     void reset() override
     {
         running = {};
+        if constexpr(prism) for(auto& m:cutMemory)m={};
 #if EFFECT_KIND == 19
         spectral.reset();
 #endif
@@ -248,7 +265,8 @@ public:
         const bool adaptive = g(2) > .5f;
         const int spectrumSource = int(g(9));
 #if EFFECT_KIND == 19
-        const bool spectralReady = engine->load() < .5f;
+        spectral.placement=display.tracePlacement.load();
+        const bool spectralReady = spectralRequired();
         const int latency = spectralReady ? PrismSpectral::size : 0;
         if (latency != getLatencySamples()) { spectral.reset(); setLatencySamples(latency); }
         const int colourMode = int(character->load());
@@ -265,11 +283,31 @@ public:
                    int(Parameters::get(p.shape)), stereo ? int(Parameters::get(p.channel)) : 0,
                    Parameters::get(p.enabled) > .5f, Parameters::get(p.source) > .5f,
                    int(Parameters::get(p.detect)) == 1, int(Parameters::get(p.detect)) == 2, {}};
+            if constexpr(prism) {
+                cfg.autoThreshold=p.autoThreshold->load()>.5f;cfg.tilt=p.tilt->load()>.5f;cfg.density=p.density->load();
+                if(p.dynOn->load()<.5f || cfg.shape>=3){cfg.range=0;cfg.spectral=false;}
+                const bool cutting=cfg.enabled && (cfg.shape==3 || cfg.shape==4);
+                const float slope=p.slope->load();
+                auto& c=cutCache[i];
+                if(cutting && (c.hz!=cfg.hz || c.q!=cfg.q || c.slope!=slope || c.shape!=cfg.shape || c.rate!=rate)){
+                    if(c.shape!=cfg.shape || int(c.slope/6)!=int(slope/6) || (c.slope>96)!=(slope>96)) cutMemory[i]={};
+                    c={cfg.hz,cfg.q,slope,cfg.shape,rate,PrismCut(rate,cfg.hz,cfg.q,slope,cfg.shape==4)};
+                }
+                if(!cutting)c.shape=-1;
+            }
             if (!cfg.wide) cfg.key = keyFilter(rate, cfg.hz, cfg.q, cfg.shape);
         }
 
         const float detectorFall = float(std::exp(-1. / (rate * .010)));
-        const int solo = display.listenBand.load(std::memory_order_relaxed);
+        const int held=prism?display.cardListen.load():-1;
+        const int audition = held>=0 && held<dynamicBands && bands[held].enabled ? held : (prism ? display.auditionBand.load() : -1);
+        const float listenGain=held>=0?display.cardGain.load():1.f;
+        const int solo = audition>=0 ? audition : display.listenBand.load();
+        Biquad auditionFilter{};
+        if(audition>=0 && audition<dynamicBands) {
+            const auto& b=bands[audition]; auditionFilter=keyFilter(rate,b.hz,b.q*.8f,b.shape==3?2:b.shape==4?1:b.shape);
+        }
+        if(audition!=lastAudition) { auditionMemory={}; lastAudition=audition; }
         std::array<float, 2> peaks{};
         auto dst = audio.getArrayOfWritePointers();
         for (int sample = 0; sample < audio.getNumSamples(); ++sample)
@@ -288,6 +326,10 @@ public:
                 if (cfg.channel == 4) key[0] = 0;
                 if (cfg.channel == 1) key = { (key[0] + key[1]) * .5f, 0 };
                 if (cfg.channel == 2) key = { (key[0] - key[1]) * .5f, 0 };
+                if(cfg.autoThreshold){
+                    const float peak=std::max(std::abs(key[0]),std::abs(key[1]));
+                    rt.reference=std::max(peak,rt.reference*detectorFall);
+                }
                 for (int ch = 0; ch < 2; ++ch) key[ch] = rt.key[ch].process(key[ch], cfg.key);
                 const float value = std::max(std::abs(key[0]), std::abs(key[1]));
                 const float hold = value >= rt.envelope ? 0.f : detectorFall;
@@ -295,8 +337,9 @@ public:
                 if (tick == 0 || sample == 0)
                 {
                     const float db = juce::Decibels::gainToDecibels(rt.envelope, -100.f);
+                    const float threshold=cfg.autoThreshold?std::max(-30.f,juce::Decibels::gainToDecibels(rt.reference,-100.f)-12.f):cfg.threshold;
                     const float target = cfg.enabled && !cfg.spectral && cfg.shape < 3
-                        ? std::copysign(std::clamp((db - cfg.threshold) * .8f, 0.f, std::abs(cfg.range)), cfg.range)
+                        ? std::copysign(std::clamp((db - threshold) * .8f, 0.f, std::abs(cfg.range)), cfg.range)
                         : 0;
                     const float release = adaptive ? std::pow(cfg.release, 1.f / (1.f + std::abs(rt.gain) / 12.f))
                                                    : cfg.release;
@@ -313,23 +356,38 @@ public:
                     keyListen = cfg.channel == 2 ? std::array<float, 2>{key[0], -key[0]}
                               : cfg.channel == 1 ? std::array<float, 2>{key[0], key[0]} : key;
                 if constexpr (prism) if (!cfg.enabled) continue;
+                const auto apply=[&](float x,int ch) {
+                    if constexpr(prism) if(cfg.shape==3 || cfg.shape==4)
+                        return cutCache[i].bank.process(x,cutMemory[i][ch]);
+                    return rt.audio[ch].process(x,rt.filter);
+                };
                 if (cfg.channel >= 3)
                 {
                     const int c = cfg.channel - 3;
-                    wet[c] = rt.audio[c].process(wet[c], rt.filter);
+                    wet[c] = apply(wet[c],c);
                 }
                 else if (cfg.channel == 0)
                 {
-                    for (int ch = 0; ch < channels; ++ch) wet[ch] = rt.audio[ch].process(wet[ch], rt.filter);
+                    for (int ch = 0; ch < channels; ++ch) wet[ch] = apply(wet[ch],ch);
                 }
                 else
                 {
                     float mid = (wet[0] + wet[1]) * .5f;
                     float sideSample = (wet[0] - wet[1]) * .5f;
-                    if (cfg.channel == 1) mid = rt.audio[0].process(mid, rt.filter);
-                    else sideSample = rt.audio[0].process(sideSample, rt.filter);
+                    if (cfg.channel == 1) mid = apply(mid,0);
+                    else sideSample = apply(sideSample,0);
                     wet = {mid + sideSample, mid - sideSample};
                 }
+            }
+            if(audition>=0 && audition<dynamicBands) {
+                keyListen=raw;
+                const int c=bands[audition].channel;
+                if(c==1) keyListen.fill(.5f*(raw[0]+raw[1]));
+                if(c==2) {float side=.5f*(raw[0]-raw[1]); keyListen={side,-side};}
+                if(c==3) keyListen[1]=0;
+                if(c==4) keyListen[0]=0;
+                for(int ch=0;ch<channels;++ch)
+                    for(auto& stage:auditionMemory[ch]) keyListen[ch]=stage.process(keyListen[ch],auditionFilter);
             }
             auto aligned = raw;
 #if EFFECT_KIND == 19
@@ -351,7 +409,7 @@ public:
                     }
 #endif
                 }
-                const float result = output * (solo >= 0 ? keyListen[ch] : aligned[ch] + mix * (shaped - aligned[ch]));
+                const float result = output * (solo >= 0 ? keyListen[ch]*listenGain : aligned[ch] + mix * (shaped - aligned[ch]));
                 dst[ch][sample] = result;
                 peaks[ch] = std::max(peaks[ch], std::abs(result));
             }
@@ -370,6 +428,12 @@ public:
             display.activity[i].store(movement, std::memory_order_relaxed);
             display.detector[i].store(running[i].envelope, std::memory_order_relaxed);
         }
+#if EFFECT_KIND == 19
+        if (display.editorOpen.load() && (spectral.traceDirty || !spectralReady)) {
+            for(size_t k=0;k<spectral.trace.size();++k) display.trace[k].store(spectralReady?spectral.trace[k]:0.f,std::memory_order_relaxed);
+            spectral.traceDirty=false;
+        }
+#endif
         for (int ch = 0; ch < channels; ++ch)
         {
             auto& meter = display.channelPeak[ch];
@@ -385,14 +449,27 @@ public:
     void setStateInformation(const void* data, int size) override
     {
         if (const auto xml = getXmlFromBinary(data, size))
-            if (xml->hasTagName(state.state.getType())) state.replaceState(juce::ValueTree::fromXml(*xml));
+            if (xml->hasTagName(state.state.getType())) {
+                auto saved=juce::ValueTree::fromXml(*xml);
+                if constexpr(prism) for(int i=0;i<dynamicBands;++i){
+                    const auto child=[&](const char* field){return saved.getChildWithProperty("id",dynamicId(i,field));};
+                    if(child("slope").isValid())continue;
+                    juce::ValueTree slope("PARAM");slope.setProperty("id",dynamicId(i,"slope"),nullptr);
+                    slope.setProperty("value",12.f,nullptr);saved.appendChild(slope,nullptr);
+                    const int shape=int(child("shape").getProperty("value"));
+                    auto q=child("q");
+                    if(q.isValid() && (shape==3 || shape==4))
+                        q.setProperty("value",std::min(60.,std::sqrt(2.)*double(q.getProperty("value"))),nullptr);
+                }
+                state.replaceState(saved);
+            }
     }
 
 private:
     struct ParametersByBand
     {
         std::array<std::atomic<float>*, 7> knobs{};
-        std::atomic<float> *enabled{}, *shape{}, *channel{}, *source{}, *detect{};
+        std::atomic<float> *slope{}, *dynOn{}, *autoThreshold{}, *density{}, *tilt{}, *enabled{}, *shape{}, *channel{}, *source{}, *detect{};
     };
     struct Config
     {
@@ -400,20 +477,34 @@ private:
         int shape, channel;
         bool enabled, external, wide, spectral;
         Biquad key;
+        bool autoThreshold=false,tilt=false;
+        float density=100;
     };
+    struct CutCache { float hz=0,q=0,slope=12; int shape=-1; double rate=0; PrismCut bank; };
+    std::array<CutCache,prism?24:0> cutCache{};
+    std::array<std::array<PrismCut::Memory,2>,prism?24:0> cutMemory{};
     struct Running
     {
         std::array<BiquadMemory, 2> key{}, audio{};
-        float envelope = 0, gain = 0, lastGain = -100;
+        float reference=0, envelope = 0, gain = 0, lastGain = -100;
         Biquad filter;
     };
     float coefficient(float ms) const { return float(std::exp(-16000. / (rate * ms))); }
 
     static constexpr std::array<const char*, 10> globalKeys{"mix", "output", "autoRelease", "hp", "hpFreq", "lp", "lpFreq", "hpSlope", "lpSlope", "spectrumSource"};
 #if EFFECT_KIND == 19
+    bool spectralRequired() const {
+        const int mode=int(engine->load());
+        if(mode!=2)return mode==0;
+        for(const auto& p:controls)
+            if(p.enabled->load()>.5f && p.shape->load()<3 && int(p.detect->load())==2)return true;
+        return false;
+    }
     PrismSpectral spectral;
 #endif
     std::atomic<float>* engine{}; std::atomic<float>* character{};
+    std::array<std::array<BiquadMemory,6>,2> auditionMemory{};
+    int lastAudition=-1;
     State state;
     DynamicDisplay display;
     std::array<ParametersByBand, dynamicBands> controls{};
