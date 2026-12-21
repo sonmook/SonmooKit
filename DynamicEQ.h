@@ -92,6 +92,7 @@ State::ParameterLayout dynamicLayout()
     if constexpr (prism) {
         result.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"engine",1},"Engine",juce::StringArray{"Spectral ready","Live","Auto"},2));
         choice("character","Character",{"Clean","Soft","Dense"});
+        for (int i=0;i<dynamicBands;++i) check(dynamicId(i,"bypass"),"Band "+juce::String(i+1)+" Bypass",false);
     }
     return result;
 }
@@ -195,7 +196,7 @@ public:
             const auto get = [&] (const char* key) { return state.getRawParameterValue(dynamicId(i, key)); };
             for (size_t j = 0; j < dynamicKeys.size(); ++j) p.knobs[j] = get(dynamicKeys[j]);
             p.enabled = get("enabled"); p.shape = get("shape"); p.channel = get("channel");
-            if constexpr(prism){p.slope=get("slope");p.dynOn=get("dynOn");p.autoThreshold=get("dynAuto");p.density=get("density");p.tilt=get("tilt");}
+            if constexpr(prism){p.bypass=get("bypass");p.slope=get("slope");p.dynOn=get("dynOn");p.autoThreshold=get("dynAuto");p.density=get("density");p.tilt=get("tilt");}
             p.source = get("source"); p.detect = get("detect");
         }
         if constexpr (prism) {
@@ -281,7 +282,7 @@ public:
             const auto v = [&] (int j) { return Parameters::get(p.knobs[j]); };
             cfg = {v(0), v(1), v(2), v(3), v(4), coefficient(v(5)), coefficient(v(6)),
                    int(Parameters::get(p.shape)), stereo ? int(Parameters::get(p.channel)) : 0,
-                   Parameters::get(p.enabled) > .5f, Parameters::get(p.source) > .5f,
+                   Parameters::get(p.enabled) > .5f && (!prism || p.bypass->load()<.5f), Parameters::get(p.source) > .5f,
                    int(Parameters::get(p.detect)) == 1, int(Parameters::get(p.detect)) == 2, {}};
             if constexpr(prism) {
                 cfg.autoThreshold=p.autoThreshold->load()>.5f;cfg.tilt=p.tilt->load()>.5f;cfg.density=p.density->load();
@@ -469,7 +470,7 @@ private:
     struct ParametersByBand
     {
         std::array<std::atomic<float>*, 7> knobs{};
-        std::atomic<float> *slope{}, *dynOn{}, *autoThreshold{}, *density{}, *tilt{}, *enabled{}, *shape{}, *channel{}, *source{}, *detect{};
+        std::atomic<float> *bypass{}, *slope{}, *dynOn{}, *autoThreshold{}, *density{}, *tilt{}, *enabled{}, *shape{}, *channel{}, *source{}, *detect{};
     };
     struct Config
     {
@@ -497,7 +498,7 @@ private:
         const int mode=int(engine->load());
         if(mode!=2)return mode==0;
         for(const auto& p:controls)
-            if(p.enabled->load()>.5f && p.shape->load()<3 && int(p.detect->load())==2)return true;
+            if(p.enabled->load()>.5f && p.bypass->load()<.5f && p.shape->load()<3 && int(p.detect->load())==2)return true;
         return false;
     }
     PrismSpectral spectral;

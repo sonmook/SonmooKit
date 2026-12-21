@@ -64,6 +64,33 @@ int main(int argc, char** argv)
     auto approach=[&]{
         move(x,254);move(x+5,247);move(x+20,239);move(x+56,184);
     };
+    auto clickCard=[&](int cx,int cy){
+        editor->mouseDown(event(float(cx),float(cy),ModifierKeys::leftButtonModifier));
+        editor->mouseUp(event(float(cx),float(cy),0));
+    };
+    approach();clickCard(x-85,182);
+    if(get("band1_bypass")!=1 || count()!=2)return 80;
+    clickCard(x-85,182);if(get("band1_bypass")!=0)return 81;
+    approach();clickCard(x-40,182);
+    TextEditor* field=nullptr;
+    for(auto* child:editor->getChildren())if(auto* t=dynamic_cast<TextEditor*>(child);t && t->isVisible())field=t;
+    if(!field)return 82;
+    // Moving the band from host automation must keep the editing field inside its card.
+    auto before=editor->createComponentSnapshot(editor->getLocalBounds());
+    auto fieldBox=field->getBounds();
+    Point<int> cardPixel{fieldBox.getX()-1,fieldBox.getCentreY()};
+    set("band1_freq",5641.2f);move(x+230,254);
+    Timer::callPendingTimersSynchronously();
+    auto during=editor->createComponentSnapshot(editor->getLocalBounds());
+    if(!field->isVisible() || field->getBounds()!=fieldBox ||
+       before.getPixelAt(cardPixel.x,cardPixel.y)!=during.getPixelAt(cardPixel.x,cardPixel.y))return 87;
+    field->setText("1100,5");field->onReturnKey();
+    if(field->isVisible())return 88;
+    if(std::abs(get("band1_freq")-1100.5f)>.06f)return 83;
+    set("band1_freq",1000);
+    approach();clickCard(x-75,226);clickCard(x-96+28*4+12,246);
+    if(get("band1_shape")!=4)return 84;
+    std::cout<<"Card bypass, numeric entry and filter strip PASS"<<std::endl;
     for(int shape:{0,3,4}){
         set("band1_shape",shape);
         approach();editor->mouseDown(event(float(x+56),184,ModifierKeys::leftButtonModifier));
@@ -147,7 +174,14 @@ int main(int argc, char** argv)
         editor->mouseUp(event(x+75,y-8*372.f/36,0));
         if(get("band1_range")!=4 || get("band1_freq")!=fixedHz || get("band1_gain")!=0)return false;
         gain->setValue(initialGain,sendNotificationSync);range->setValue(initialRange,sendNotificationSync);return true;
-    };    choose(1); if(get("band1_range")!=2 || get("band1_threshold")!=-20)return 16;
+    };
+    choose(13);choose(14);
+    if(count()!=2 || get("band2_freq")!=get("band1_freq"))return 85;
+    set("band2_enabled",0);
+    choose(15);
+    if(get("band1_channel")!=3 || get("band2_channel")!=4)return 86;
+    set("band2_enabled",0);set("band1_channel",0);
+    choose(1); if(get("band1_range")!=2 || get("band1_threshold")!=-20)return 16;
     if(!checkGainRange())return 70;
     set("engine",1);choose(2); if(get("engine")!=2 || get("band1_detect")!=2 || get("band1_range")!=2)return 17;
     if(!checkGainRange())return 71;

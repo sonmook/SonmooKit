@@ -1,10 +1,18 @@
-# PrismEQ 0.16.6
+# PrismEQ 0.16.8
 
 [Catálogo SonmooKit](../../README.md) · [Pesquisa e comparação com o Pro-Q 4](../prismeq-referencia.md)
 
 Equalizador VST3 x64 para o Mixer do FL Studio. Ele abre com a curva plana e 24 posições de banda disponíveis. Use **Live** para monitorar uma voz durante a gravação. Use **Spectral ready** quando precisar atenuar uma ressonância sem baixar toda a região. Para ouvir o ponto de partida, deixe **Character** em **Clean** e **Mix** em 100%.
 
 ![Interface do PrismEQ com a leitura de uma banda sob o ponteiro](../imagens/PrismEQ.png)
+
+## Cartão da banda
+
+Passe o mouse sobre o ponto. Clique na frequência, no ganho ou no Q para digitar um valor. O cartão e o campo ficam juntos durante a digitação, mesmo quando a automação move a banda. **Enter** aplica o valor e **Esc** cancela. Nos filtros de corte, o campo central edita a inclinação. Clique no nome do filtro para abrir a faixa de oito formatos e escolher pelo desenho.
+
+O botão de energia suspende a banda e mantém seu ponto disponível para reativação. Segure o fone para escutar a região e solte para voltar à mixagem. O **×** exclui a banda.
+
+A seta abre o menu de ações, também disponível pelo clique direito no ponto. **Invert Gain** inverte o ganho de Bell e Shelf. **Shape**, **Slope** e **Stereo Placement** ajustam o filtro, a inclinação dos cortes e os canais. **Copy** e **Cut** guardam os ajustes enquanto este editor estiver aberto. **Paste** cria uma banda em uma posição livre e também está disponível com clique direito no espaço vazio. **Split** transforma uma banda estéreo em duas bandas independentes, uma à esquerda e outra à direita.
 
 ## Editar a curva
 
@@ -15,11 +23,11 @@ Equalizador VST3 x64 para o Mixer do FL Studio. Ele abre com a curva plana e 24 
 | Rolar sobre o ponto | Nos cortes, muda a inclinação. Em uma Bell, ajusta Q. |
 | Alt + dois cliques em um espaço livre | Procura o maior pico próximo no espectro visível e posiciona uma banda nele. |
 | Shift + arrastar da esquerda para a direita | Esboça uma curva. Ao soltar, o PrismEQ cria uma banda Bell no extremo de cada trecho acima ou abaixo da linha central. |
-| Clique direito no ponto | Abre o menu com **Make Dynamic**, **Make Spectral**, **Clear Dynamics** e **Remove Band**. |
+| Clique direito no ponto | Abre o menu com **Make Dynamic**, **Make Spectral**, **Clear Dynamics** e **Delete**. |
 | Alt + Shift + clique no gráfico | Cria diretamente uma banda espectral, se houver uma posição livre. |
 | Escolher uma banda em **Bands** | Exibe os parâmetros daquela banda. **Band active** permite ligá-la ou desligá-la mantendo seus ajustes. |
 
-Os campos numéricos permitem ajustes precisos. O gráfico cobre 16 Hz a 21 kHz e ±18 dB. Há oito formas por banda: Bell, Low Shelf, High Shelf, High Cut, Low Cut, Notch, Band Pass e All Pass. Os controles de ganho atuam em Bell e nos dois shelves. All Pass altera a fase. Os cortes globais **HP** e **LP** oferecem 6, 12, 18 ou 24 dB/oitava.
+Os campos numéricos permitem ajustes precisos. O gráfico cobre 16 Hz a 21 kHz e ±18 dB. As oito formas disponíveis são Bell, Low Shelf, High Shelf, High Cut, Low Cut, Notch, Band Pass e All Pass. Os controles de ganho atuam em Bell e nos dois shelves. All Pass altera a fase. Os cortes globais **HP** e **LP** oferecem 6, 12, 18 ou 24 dB/oitava.
 
 ## Low Cut e High Cut
 

@@ -2,6 +2,14 @@
 
 [← Voltar ao README](../README.md)
 
+## PrismEQ 0.16.8
+
+O cartão fica fixo durante a digitação, inclusive quando a automação move a banda. A seta do menu é desenhada na interface.
+
+## PrismEQ 0.16.7
+
+O cartão agora permite digitar valores, escolher o formato do filtro, suspender a banda, copiar ajustes e dividir uma banda estéreo em esquerda e direita. [Manual do cartão](manuais/PrismEQ.md#cartão-da-banda)
+
 ## PrismEQ 0.16.6
 
 Arraste o marcador de duas setas no gráfico para ajustar o **Range** das bandas dinâmicas e espectrais. O ganho fixo continua disponível em **Gain**. O cartão da banda permite ouvir a região pelo botão de fone e excluir a banda pelo **×**. [Manual ilustrado](manuais/PrismEQ.md)

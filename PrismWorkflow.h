@@ -53,7 +53,57 @@ int hoverBand=-1, heldBand=-1, deleteCandidate=-1;
 juce::Point<float> pressPoint;
 float startHz=0,startQ=1;
 bool cardGesture=false;
+int paletteBand=-1, editingBand=-1;
+juce::TextEditor cardInput;
+juce::Rectangle<int> editingBox;
+void closeCardInput() {
+    editingBand=-1;
+    cardInput.setVisible(false);
+    repaint();
+}
+static constexpr const char* bandFields[]={"shape","channel","freq","gain","q","slope","range","threshold","attack","release","source","detect","dynOn","dynAuto","density","tilt","bypass"};
+using BandSettings=std::array<float,std::size(bandFields)>;
+BandSettings clipboard{};
+bool canPaste=false;
+BandSettings snapshot(int i) const {
+    BandSettings settings{};
+    for(size_t n=0;n<settings.size();++n) settings[n]=value(i,bandFields[n]);
+    return settings;
+}
+void restoreBand(int i,const BandSettings& settings) {
+    for(size_t n=0;n<settings.size();++n) write(i,bandFields[n],settings[n]);
+    write(i,"enabled",1);
+}
+int freeBand() const {
+    for(int i=0;i<dynamicBands;++i) if(value(i,"enabled")<.5f) return i;
+    return -1;
+}
+juce::Rectangle<int> paletteBox(int i) const {
+    auto b=infoBox(i); const int width=28*shapes().size();
+    int y=b.getBottom()+1;
+    if(y+24>plot.getBottom()) y=b.getY()-25;
+    return {juce::jlimit(int(plot.getX()),int(plot.getRight())-width,b.getX()),y,width,24};
+}
+void editField(int i,const char* key,juce::Rectangle<int> bounds) {
+    editingBox=infoBox(i);
+    editingBand=i;
+    hoverBand=i;
+    cardInput.setBounds(bounds);cardInput.setVisible(true);cardInput.toFront(false);
+    cardInput.setText(juce::String(value(i,key),2),false);cardInput.selectAll();
+    cardInput.onReturnKey=[this,i,key]{
+        const auto input=cardInput.getText().trim().replaceCharacter(',','.');
+        const auto* chars=input.toRawUTF8(); char* end=nullptr;
+        const float v=std::strtof(chars,&end);
+        if(end!=chars && *end==0 && std::isfinite(v)){
+            auto range=state.getParameter(dynamicId(i,key))->getNormalisableRange();
+            write(i,key,range.snapToLegalValue(juce::jlimit(range.start,range.end,v)));
+        }
+        closeCardInput();
+    };
+    cardInput.grabKeyboardFocus();
+}
 juce::Rectangle<int> infoBox(int i) const {
+    if(i==editingBand)return editingBox;
     const auto p=node(i);
     constexpr int w=193,h=70,gap=14;
     int x=juce::jlimit(int(plot.getX()),int(plot.getRight())-w,int(p.x)-w/2);
@@ -76,7 +126,7 @@ bool hasInfo() const {
 juce::RangedAudioParameter* graphRange=nullptr;
 float rangeDownY=0,rangeDownValue=0;
 bool hasRangeHandle(int i) const {
-    return value(i,"enabled")>.5f && value(i,"shape")<3 && value(i,"dynOn")>.5f
+    return value(i,"enabled")>.5f && value(i,"bypass")<.5f && value(i,"shape")<3 && value(i,"dynOn")>.5f
         && (std::abs(value(i,"range"))>.05f || int(value(i,"detect"))==2);
 }
 juce::Point<float> rangeHandle(int i) const {
@@ -107,7 +157,11 @@ void paintRangeHandles(juce::Graphics& g){
     }
 }void mouseMove(const juce::MouseEvent& e) override {
     if constexpr(prism) {
-        if(heldBand>=0 || graphRange)return;
+        if(heldBand>=0 || graphRange || editingBand>=0)return;
+        if(paletteBand>=0){
+            if(infoBox(paletteBand).getUnion(paletteBox(paletteBand)).expanded(3).contains(e.getPosition())) return;
+            paletteBand=-1;repaint();
+        }
         const bool overHandle=rangeHandleAt(e.position)>=0;
         setMouseCursor(overHandle?juce::MouseCursor::UpDownResizeCursor:juce::MouseCursor::NormalCursor);
         if(overHandle && !(hasInfo() && infoBox(hoverBand).contains(e.getPosition()))){hoverBand=-1;repaint();return;}
@@ -125,7 +179,7 @@ void paintRangeHandles(juce::Graphics& g){
     }
 }
 void mouseExit(const juce::MouseEvent&) override {
-    if constexpr(prism) if(heldBand<0){hoverBand=-1;repaint();}
+    if constexpr(prism) if(heldBand<0 && editingBand<0){hoverBand=-1;paletteBand=-1;repaint();}
 }
 void removeBand(int i){
     write(i,"enabled",0);
@@ -136,10 +190,23 @@ void removeBand(int i){
     hoverBand=-1;layoutPrism();repaint();
 }
 bool pressInfo(const juce::MouseEvent& e){
+    if(editingBand>=0)closeCardInput();
     cardGesture=false;deleteCandidate=-1;
+    if(paletteBand>=0){
+        int i=paletteBand;auto strip=paletteBox(i);paletteBand=-1;
+        if(strip.contains(e.getPosition())){
+            write(i,"shape",float((e.x-strip.getX())/28));select(i);cardGesture=true;repaint();return true;
+        }
+    }
     if(!hasInfo() || !infoBox(hoverBand).contains(e.getPosition()))return false;
     cardGesture=true;
-    if(e.mods.isPopupMenu())return true;
+    auto b=infoBox(hoverBand);int i=hoverBand;int x=e.x-b.getX(),y=e.y-b.getY();
+    if(e.mods.isPopupMenu() || (x>=162 && y>=45)){bandMenu(i);return true;}
+    if(x<26 && y<25){write(i,"bypass",1-value(i,"bypass"));repaint();return true;}
+    if(x<77 && y>=45){paletteBand=i;repaint();return true;}
+    if(x>=26 && x<139 && y<25){editField(i,"freq",{b.getX()+26,b.getY()+1,111,23});return true;}
+    if(y>=25 && y<45 && (cutBand(i)||value(i,"shape")<3)){editField(i,cutBand(i)?"slope":"gain",{b.getX()+32,b.getY()+23,105,24});return true;}
+    if(x>=77 && x<162 && y>=45){editField(i,"q",{b.getX()+78,b.getY()+45,82,22});return true;}
     if(infoButton(hoverBand,true).contains(e.getPosition()))deleteCandidate=hoverBand;
     if(infoButton(hoverBand,false).contains(e.getPosition())){
         heldBand=hoverBand;pressPoint=e.position;startHz=value(heldBand,"freq");startQ=value(heldBand,"q");
@@ -173,14 +240,35 @@ void paintBandInfo(juce::Graphics& g) {
     auto cross=infoButton(hit,true).toFloat().getCentre();
     g.setColour(dim);g.drawLine(cross.x-4,cross.y-4,cross.x+4,cross.y+4,1.6f);
     g.drawLine(cross.x+4,cross.y-4,cross.x-4,cross.y+4,1.6f);
-    text(g,"Band "+juce::String(hit+1),x+9,y+4,56,18,11,tint);
+    text(g,juce::String::charToString(0x23fb),x+3,y+2,22,22,16,value(hit,"bypass")>.5f?dim:tint);
+    text(g,juce::String(value(hit,"freq"),1)+" Hz",x+27,y+2,110,22,14,ink);
     const int shape=int(value(hit,"shape"));
-    text(g,shapes()[shape],x+67,y+4,78,18,11,dim);
-    text(g,juce::String(value(hit,"freq"),1)+" Hz",x+9,y+23,w-18,21,15,ink);
-    auto second=cutBand(hit)?(value(hit,"slope")>96?juce::String("Brickwall"):juce::String(value(hit,"slope"),1)+" dB/oct")
-                            :(shape<3?juce::String(value(hit,"gain"),1)+" dB":juce::String());
-    text(g,second,x+9,y+47,78,17,11,ink);
-    text(g,"Q "+juce::String(value(hit,"q"),2),x+88,y+47,57,17,11,ink);
+    auto level=cutBand(hit)?(value(hit,"slope")>96?juce::String("Brickwall"):juce::String(value(hit,"slope"),1)+" dB/oct")
+                           :(shape<3?juce::String(value(hit,"gain"),2)+" dB":juce::String());
+    text(g,level,x+32,y+24,105,20,13,ink);
+    text(g,shapes()[shape],x+5,y+46,71,21,11,tint);
+    text(g,"Q "+juce::String(value(hit,"q"),3),x+79,y+46,82,21,12,ink);
+    const float arrowX=float(x+176), arrowY=float(y+56);
+    juce::Path chevron;
+    chevron.startNewSubPath(arrowX-4,arrowY-2);
+    chevron.lineTo(arrowX,arrowY+2);
+    chevron.lineTo(arrowX+4,arrowY-2);
+    g.setColour(ink);g.strokePath(chevron,juce::PathStrokeType(1.5f));
+    if(paletteBand==hit){
+        auto strip=paletteBox(hit);
+        g.setColour(juce::Colour(0xff302d37));g.fillRoundedRectangle(strip.toFloat(),4);
+        // Small response diagrams keep the eight choices distinct at graph scale.
+        constexpr float glyphs[][7]={{0,0,1,5,1,0,0},{4,4,4,2,0,0,0},{0,0,0,2,4,4,4},
+            {2,2,2,2,1,-2,-5},{-5,-2,1,2,2,2,2},{2,2,1,-5,1,2,2},{-5,-1,3,4,3,-1,-5},{-3,-3,-2,0,2,3,3}};
+        for(int n=0;n<shapes().size();++n){
+            juce::Path line;
+            for(int j=0;j<7;++j){
+                float gx=float(strip.getX()+n*28+4+3*j),gy=strip.getCentreY()-glyphs[n][j];
+                if(j==0)line.startNewSubPath(gx,gy);else line.lineTo(gx,gy);
+            }
+            g.setColour(n==shape?tint:ink);g.strokePath(line,juce::PathStrokeType(1.6f));
+        }
+    }
 }
 struct BandDialLook final : juce::LookAndFeel_V4 {
     void drawRotarySlider(juce::Graphics& g,int x,int y,int w,int h,float t,float start,float end,juce::Slider& slider) override {
@@ -200,6 +288,10 @@ struct BandDialLook final : juce::LookAndFeel_V4 {
 } bandDialLook;
 void setupPrism()
 {
+    addChildComponent(cardInput);
+    cardInput.setJustification(juce::Justification::centredLeft);
+    cardInput.setColour(juce::TextEditor::backgroundColourId,juce::Colour(0xff27242d));
+    cardInput.onEscapeKey=cardInput.onFocusLost=[this]{closeCardInput();};
     setSize(1040,520);
     plot={30,68,934,372};
     for(auto& tab:tabs) tab.setVisible(false);
@@ -274,14 +366,40 @@ void bandMenu(int i)
     juce::PopupMenu menu;
     const bool dynamic=std::abs(value(i,"range"))>.05f;
     const bool spectral=int(value(i,"detect"))==2;
+    menu.addItem(10,value(i,"bypass")>.5f?"Enable":"Disable");
+    menu.addItem(11,"Invert Gain",supported); menu.addSeparator();
     if(dynamic){
         menu.addItem(5,value(i,"dynOn")>.5f?"Disable Dynamics":"Enable Dynamics");
         menu.addItem(3,"Clear Dynamics");
     } else menu.addItem(1,"Make Dynamic",supported);
-    menu.addItem(spectral?6:2,spectral?"Clear Spectral":"Make Spectral",supported);    menu.addSeparator();menu.addItem(4,"Remove Band");
+    menu.addItem(spectral?6:2,spectral?"Clear Spectral":"Make Spectral",supported);    menu.addSeparator();
+    juce::PopupMenu shapeMenu,channelMenu,slopeMenu;
+    auto addChoices=[&](juce::PopupMenu& m,const juce::StringArray& names,int base,const char* key){
+        for(int n=0;n<names.size();++n)m.addItem(base+n,names[n],true,int(value(i,key))==n);
+    };
+    addChoices(shapeMenu,shapes(),100,"shape");addChoices(channelMenu,placements(),200,"channel");
+    for(int slope:{0,6,12,18,24,36,48,72,96,97})slopeMenu.addItem(300+slope,slope==97?juce::String("Brickwall"):juce::String(slope)+" dB/oct",true,std::abs(value(i,"slope")-slope)<.05f);
+    menu.addSubMenu("Shape",shapeMenu);menu.addSubMenu("Slope",slopeMenu,cutBand(i));menu.addSubMenu("Stereo Placement",channelMenu);
+    menu.addSeparator();menu.addItem(12,"Cut");menu.addItem(13,"Copy");menu.addItem(14,"Paste",canPaste && freeBand()>=0);
+    menu.addSeparator();menu.addItem(15,"Split",freeBand()>=0 && value(i,"channel")==0 && display.stereo.load());menu.addItem(4,"Delete");
     menu.showMenuAsync(juce::PopupMenu::Options().withParentComponent(this),
         [safe=juce::Component::SafePointer<DynamicEditor>(this),i](int result){
             if(safe==nullptr || !result) return;
+            if(result>=100){
+                if(result>=300)safe->write(i,"slope",float(result-300));
+                else if(result>=200)safe->write(i,"channel",float(result-200));
+                else safe->write(i,"shape",float(result-100));
+                safe->select(i);safe->repaint();return;
+            }
+            if(result==10){safe->write(i,"bypass",1-safe->value(i,"bypass"));safe->repaint();return;}
+            if(result==11){safe->write(i,"gain",-safe->value(i,"gain"));safe->repaint();return;}
+            if(result==12 || result==13){safe->clipboard=safe->snapshot(i);safe->canPaste=true;if(result==12)safe->removeBand(i);return;}
+            if(result==14 || result==15){
+                int slot=safe->freeBand();if(slot<0)return;
+                auto settings=result==14?safe->clipboard:safe->snapshot(i);
+                if(result==15){settings[1]=4;safe->write(i,"channel",3);}
+                safe->restoreBand(slot,settings);safe->select(slot);safe->repaint();return;
+            }
             if(result==5){safe->write(i,"dynOn",safe->value(i,"dynOn")>.5f?0.f:1.f);safe->repaint();return;}
             if(result==6){safe->write(i,"detect",0);safe->layoutPrism();safe->repaint();return;}
             if(result==4) {
@@ -293,6 +411,7 @@ void bandMenu(int i)
 void layoutPrism()
 {
     if(!prismReady) return;
+    if(editingBand>=0 && (hoverBand!=editingBand || !hasInfo()))closeCardInput();
     const bool visible=showBand && !toolsOpen && !bandsOpen;
     const int w=expanded ? 684 : 476, h=expanded ? 211 : 154;
     const int x=(getWidth()-w)/2;
@@ -392,7 +511,7 @@ void paintPrism(juce::Graphics& g)
 template<class Filters> void drawBandCurves(juce::Graphics& g,const Filters& filters)
 {
     for(int band=0;band<dynamicBands;++band) {
-        if(value(band,"enabled")<.5f) continue;
+        if(value(band,"enabled")<.5f || value(band,"bypass")>.5f) continue;
         const auto& f=filters[band]; juce::Path path;
         for(size_t i=0;i<plotBins.size();i+=2) {
             const auto& p=plotBins[i];

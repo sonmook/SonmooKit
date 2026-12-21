@@ -167,7 +167,14 @@ public:
             const auto d = node(i).getDistanceFrom(e.position);
             if (d < dist) { dist = d; target = i; }
         }
-        if (target < 0) { if constexpr(prism) { showBand=false; layoutPrism(); repaint(); } return; }
+        if (target < 0) { if constexpr(prism) {
+            if(e.mods.isPopupMenu() && canPaste && freeBand()>=0){
+                juce::PopupMenu menu;menu.addItem(1,"Paste");
+                menu.showMenuAsync(juce::PopupMenu::Options().withParentComponent(this),[safe=juce::Component::SafePointer<DynamicEditor>(this)](int result){
+                    if(safe && result){int slot=safe->freeBand();if(slot>=0){safe->restoreBand(slot,safe->clipboard);safe->select(slot);}}
+                });return;
+            }
+            showBand=false; layoutPrism(); repaint(); } return; }
         if constexpr (prism) if (e.mods.isPopupMenu()) { select(target); bandMenu(target); return; }
         select(target);
         dragHz = state.getParameter(dynamicId(target, "freq"));
@@ -197,7 +204,7 @@ public:
         {
             if (value(i,"enabled") > .5f) continue;
             for (auto key : {"shape","channel","source","detect","range","threshold"}) write(i,key,0);
-            if constexpr(prism){ write(i,"slope",12); write(i,"threshold",-20);write(i,"dynOn",1);write(i,"dynAuto",1);write(i,"density",50);write(i,"tilt",1); }
+            if constexpr(prism){ write(i,"bypass",0); write(i,"slope",12); write(i,"threshold",-20);write(i,"dynOn",1);write(i,"dynAuto",1);write(i,"density",50);write(i,"tilt",1); }
             write(i,"q",1); write(i,"attack",16); write(i,"release",160);
             write(i,"freq",frequency(unit((point.x-plot.getX())/plot.getWidth())));
             write(i,"gain",18-36*unit((point.y-plot.getY())/plot.getHeight()));
@@ -459,7 +466,7 @@ private:
         bool hasSide = false;
         for (int i = 0; i < dynamicBands; ++i)
         {
-            if (value(i, "enabled") <= .5f) continue;
+            if (value(i, "enabled") <= .5f || (prism && value(i,"bypass")>.5f)) continue;
             const int mode = display.stereo.load(std::memory_order_relaxed) ? int(value(i, "channel")) : 0;
             if (mode == 2) hasSide = true;
             const int view = display.stereo.load(std::memory_order_relaxed) ? std::max(1,int(val("channel"))) : 1;

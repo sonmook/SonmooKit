@@ -26,7 +26,11 @@ Para criar um clipe, desligue **Live Delay** ou **Auto Pre-Reverb**. Clique em *
 
 ## PrismEQ
 
-Equalizador de 24 bandas com equalização estática, dinâmica de banda e processamento espectral. **Versão 0.16.6**. [Manual ilustrado](docs/manuais/PrismEQ.md) · [Comparação com o Pro-Q 4](docs/prismeq-referencia.md)
+Equalizador de 24 bandas com equalização estática, dinâmica de banda e processamento espectral. **Versão 0.16.8**. [Manual ilustrado](docs/manuais/PrismEQ.md) · [Comparação com o Pro-Q 4](docs/prismeq-referencia.md)
+
+[![PrismEQ 0.16.8 com o cartão da banda e o controle de Range no gráfico](docs/imagens/PrismEQ.png)](docs/manuais/PrismEQ.md)
+
+Passe o mouse sobre uma banda e clique na frequência, no ganho ou no Q para digitar um valor. O cartão fica fixo durante a edição. Segure o fone para ouvir a região e use a seta para acessar as ações da banda. [Guia do cartão](docs/manuais/PrismEQ.md#cartão-da-banda)
 
 Para ajustar a dinâmica, selecione uma Bell ou Shelf e escolha **Make Dynamic** ou **Make Spectral**. O controle **GAIN** define o ganho fixo. Arraste verticalmente o marcador de duas setas no gráfico para ajustar **RANGE**, a atuação máxima da banda. Com **GAIN** em 0 dB e **RANGE** em −4 dB, o efeito pode atenuar até 4 dB quando o detector atuar.
 
