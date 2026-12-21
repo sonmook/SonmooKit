@@ -30,6 +30,10 @@ cmake --build build --config Release --target MacroCheck AirLift_VST3
 .\build\Release\MacroCheck.exe ".\build\AirLift_artefacts\Release\VST3\Dial Bright.vst3"
 ```
 
+## Publicar o pacote para Windows
+
+Antes de publicar uma release estável, anexe o pacote completo com o nome exato `SonmooKit-VST3-x64.zip`. Mantenha a pasta `SonmooKit` na raiz do ZIP. A versão fica na tag da release. O botão do README usa esse nome fixo para baixar o pacote da release marcada como **Latest**.
+
 ## Teste do PrismEQ
 
 Configure com `-DSONMOOKIT_BUILD_PRISM_CHECK=ON`, compile os alvos `PrismCheck` e `PrismEQ_VST3` e execute o verificador indicando a pasta completa de PrismEQ.vst3 como único argumento. Ele usa um host VST3 e testa as taxas de 44,1, 48 e 96 kHz.
