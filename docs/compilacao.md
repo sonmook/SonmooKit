@@ -34,6 +34,8 @@ cmake --build build --config Release --target MacroCheck AirLift_VST3
 
 Antes de publicar uma release estável, anexe o pacote completo com o nome exato `SonmooKit-VST3-x64.zip`. Mantenha a pasta `SonmooKit` na raiz do ZIP. A versão fica na tag da release. O botão do README usa esse nome fixo para baixar o pacote da release marcada como **Latest**.
 
+Envie o ZIP completo como primeiro anexo. Os indicadores do README consultam a tag e o tamanho em bytes do primeiro arquivo retornado pela API do GitHub em `releases/latest`. Se houver outros anexos, confira a ordem na API. Os indicadores podem demorar alguns minutos para refletir a publicação.
+
 ## Teste do PrismEQ
 
 Configure com `-DSONMOOKIT_BUILD_PRISM_CHECK=ON`, compile os alvos `PrismCheck` e `PrismEQ_VST3` e execute o verificador indicando a pasta completa de PrismEQ.vst3 como único argumento. Ele usa um host VST3 e testa as taxas de 44,1, 48 e 96 kHz.

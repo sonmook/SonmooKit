@@ -4,7 +4,9 @@
 
 [![Baixar SonmooKit para Windows x64 — pacote ZIP com os plugins VST3](docs/imagens/Baixar-SonmooKit.svg)](https://github.com/sonmook/SonmooKit/releases/latest/download/SonmooKit-VST3-x64.zip)
 
-[Ver a versão mais recente, o tamanho do ZIP e as novidades](https://github.com/sonmook/SonmooKit/releases/latest)
+[![Versão mais recente](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2Fsonmook%2FSonmooKit%2Freleases%2Flatest&query=%24.tag_name&label=vers%C3%A3o&color=42e4d1)](https://github.com/sonmook/SonmooKit/releases/latest)
+[![Tamanho do ZIP em bytes](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2Fsonmook%2FSonmooKit%2Freleases%2Flatest&query=%24.assets%5B0%5D.size&label=ZIP&suffix=%20bytes&color=42e4d1)](https://github.com/sonmook/SonmooKit/releases/latest)
+· [Ver novidades](https://github.com/sonmook/SonmooKit/releases/latest)
 
 Coleção de **22 efeitos VST3 de 64 bits para Windows**. Os plugins rodam nos slots do Mixer do FL Studio, aceitam automação e salvam seus ajustes no projeto.
 
