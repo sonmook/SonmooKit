@@ -2,7 +2,7 @@
 
 # SonmooKit para FL Studio
 
-Coleção de **20 efeitos VST3 de 64 bits para Windows**. Os plugins rodam nos slots do Mixer do FL Studio, aceitam automação e salvam seus ajustes no projeto.
+Coleção de **22 efeitos VST3 de 64 bits para Windows**. Os plugins rodam nos slots do Mixer do FL Studio, aceitam automação e salvam seus ajustes no projeto.
 
 [Instalação](#instalação) · [Manuais ilustrados](#manuais-ilustrados) · [Série Dial](#série-dial) · [Compilação e testes](docs/compilacao.md) · [Histórico de versões](docs/historico.md)
 
@@ -14,6 +14,15 @@ Coleção de **20 efeitos VST3 de 64 bits para Windows**. Os plugins rodam nos s
 4. Abra o **Mixer**, selecione uma pista e escolha o efeito em um slot livre.
 
 **Atualização de uma instalação existente.** Substitua apenas a pasta do efeito que deseja atualizar. Guarde cópias antigas fora dos caminhos de busca do FL Studio para evitar duplicatas. Quem usa automação anterior à versão 0.12.0 pode consultar as [mudanças nas faixas dos parâmetros](docs/revisao-0.12.0.md).
+
+## ReverseDelay e ReverseVerb · 0.2.1
+
+| [ReverseDelay · Manual completo](docs/manuais/ReverseDelay.md) | [ReverseVerb · Manual completo](docs/manuais/ReverseVerb.md) |
+| --- | --- |
+| [![Painel do ReverseDelay com quatro ecos crescentes](docs/imagens/ReverseDelay.png)](docs/manuais/ReverseDelay.md) | [![Painel do ReverseVerb com a cauda pronta para exportar](docs/imagens/ReverseVerb.png)](docs/manuais/ReverseVerb.md) |
+| Repita o início da voz. Comece com **Slice** em 220 ms e **Repeats** em 4. Ative **Reverse slice** para inverter cada repetição. | Crie uma cauda que cresce até a entrada da voz. Comece com **Length** em 1/2 bar e **Tremolo** desligado. |
+
+Para criar um clipe, desligue **Live Delay** ou **Auto Pre-Reverb**. Clique em **Capture**, toque a frase e clique em **Stop Capture**. Confira em **Preview** e arraste **Drag to DAW** para a Playlist. Alinhe o fim do WAV ao início da voz.
 
 ## PrismEQ
 
@@ -49,6 +58,8 @@ Clique no nome ou na miniatura para abrir o manual do efeito. A última coluna i
 | <a href="docs/manuais/SonmooTune.md"><img src="docs/imagens/SonmooTune.png" width="112" alt="Painel do SonmooTune"></a> | <a id="sonmootune"></a>[SonmooTune](docs/manuais/SonmooTune.md) | Correção de afinação vocal | Waves Tune Real-Time |
 | <a href="docs/manuais/SibilanceControl.md"><img src="docs/imagens/SibilanceControl.png" width="112" alt="Painel do SibilanceControl"></a> | <a id="sibilancecontrol"></a>[SibilanceControl](docs/manuais/SibilanceControl.md) | Controle de sibilância | Sibilance |
 | <a href="docs/manuais/VoiceStack.md"><img src="docs/imagens/VoiceStack.png" width="112" alt="Painel do VoiceStack"></a> | <a id="voicestack"></a>[VoiceStack](docs/manuais/VoiceStack.md) | Dobra de voz | Doubler |
+| <a href="docs/manuais/ReverseDelay.md"><img src="docs/imagens/ReverseDelay.png" width="112" alt="Painel do ReverseDelay"></a> | [ReverseDelay](docs/manuais/ReverseDelay.md) | Ecos do início da captura e delay reverso ao vivo | Reverser |
+| <a href="docs/manuais/ReverseVerb.md"><img src="docs/imagens/ReverseVerb.png" width="112" alt="Painel do ReverseVerb"></a> | [ReverseVerb](docs/manuais/ReverseVerb.md) | Cauda invertida com prévia e exportação WAV | BackVerb |
 | <a href="docs/manuais/StereoEcho.md"><img src="docs/imagens/StereoEcho.png" width="112" alt="Painel do StereoEcho"></a> | <a id="stereoecho"></a>[StereoEcho](docs/manuais/StereoEcho.md) | Delay sincronizado | H-Delay |
 | <a href="docs/manuais/StereoArc.md"><img src="docs/imagens/StereoArc.png" width="112" alt="Painel do StereoArc"></a> | <a id="stereoarc"></a>[StereoArc](docs/manuais/StereoArc.md) | Imagem estéreo | S1 Imager |
 
