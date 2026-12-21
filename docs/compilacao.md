@@ -34,7 +34,7 @@ cmake --build build --config Release --target MacroCheck AirLift_VST3
 
 Antes de publicar uma release estável, anexe o pacote completo com o nome exato `SonmooKit-VST3-x64.zip`. Mantenha a pasta `SonmooKit` na raiz do ZIP. A versão fica na tag da release. O botão do README usa esse nome fixo para baixar o pacote da release marcada como **Latest**.
 
-Envie o ZIP completo como primeiro anexo. Os indicadores do README consultam a tag e o tamanho em bytes do primeiro arquivo retornado pela API do GitHub em `releases/latest`. Se houver outros anexos, confira a ordem na API. Os indicadores podem demorar alguns minutos para refletir a publicação.
+Envie o ZIP completo como primeiro anexo. Os indicadores do README consultam a tag e o tamanho do primeiro arquivo retornado pela API do GitHub em `releases/latest`. Se houver outros anexos, confira a ordem na API. O Shields.io lê o tamanho em bytes e o converte para MB decimais (1 MB = 1.000.000 bytes), com arredondamento para uma casa decimal. Os indicadores podem demorar alguns minutos para refletir a publicação.
 
 ## Teste do PrismEQ
 
